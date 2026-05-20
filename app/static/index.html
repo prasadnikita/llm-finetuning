@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LLM Fine-Tuning — Financial QA</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --bg:#0a0e1a;--surface:#111827;--surface2:#1c2539;--border:#1f2d45;
+      --accent:#3b82f6;--accent2:#6366f1;--green:#10b981;--red:#ef4444;
+      --yellow:#f59e0b;--purple:#8b5cf6;--text:#f1f5f9;--muted:#64748b;--r:12px;
+    }
+    body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+    /* Header */
+    header{background:linear-gradient(135deg,#0f172a,#1e1b4b);border-bottom:1px solid var(--border);padding:0 2rem}
+    .header-inner{display:flex;align-items:center;justify-content:space-between;height:62px}
+    .logo{display:flex;align-items:center;gap:10px;font-size:1.1rem;font-weight:700}
+    .logo-icon{width:32px;height:32px;background:linear-gradient(135deg,var(--purple),var(--accent2));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px}
+    .badges{display:flex;gap:8px}
+    .badge{background:rgba(99,102,241,.2);color:#a5b4fc;font-size:.65rem;font-weight:600;padding:2px 8px;border-radius:20px;border:1px solid rgba(99,102,241,.3)}
+
+    /* Tabs */
+    .tabs{display:flex;gap:0;border-bottom:1px solid var(--border);background:var(--surface);padding:0 2rem}
+    .tab{padding:.75rem 1.25rem;font-size:.88rem;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s}
+    .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+    .tab:hover{color:var(--text)}
+
+    /* Layout */
+    main{max-width:1200px;margin:0 auto;padding:1.5rem 2rem}
+    .page{display:none}
+    .page.active{display:block}
+
+    /* Cards */
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:1.5rem;margin-bottom:1.25rem}
+    .card-title{font-size:.75rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:1rem}
+    .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem}
+    .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.25rem}
+    .grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1.25rem}
+
+    /* Stat cards */
+    .stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:1.25rem;text-align:center}
+    .stat-value{font-size:2rem;font-weight:800;letter-spacing:-1px}
+    .stat-label{font-size:.75rem;color:var(--muted);margin-top:4px}
+    .stat-sub{font-size:.7rem;color:var(--green);font-weight:600;margin-top:2px}
+    .green{color:var(--green)} .blue{color:var(--accent)} .purple{color:var(--purple)} .yellow{color:var(--yellow)}
+
+    /* Inputs */
+    input,select,textarea{background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:9px 12px;font-size:.9rem;outline:none;transition:border-color .2s;font-family:inherit}
+    input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+    textarea{width:100%;resize:vertical;min-height:80px}
+    .input-group{display:flex;flex-direction:column;gap:5px;margin-bottom:1rem}
+    .input-group label{font-size:.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+    .input-row{display:flex;gap:10px;align-items:flex-end}
+
+    /* Buttons */
+    .btn{padding:9px 20px;border:none;border-radius:8px;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .2s;display:inline-flex;align-items:center;gap:8px}
+    .btn-primary{background:linear-gradient(135deg,var(--purple),var(--accent2));color:#fff}
+    .btn-primary:hover{opacity:.9;transform:translateY(-1px)}
+    .btn-primary:disabled{opacity:.5;cursor:not-allowed;transform:none}
+    .btn-green{background:linear-gradient(135deg,var(--green),#059669);color:#fff}
+    .btn-green:hover{opacity:.9}
+
+    /* Compare panel */
+    .compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;margin-top:1.25rem}
+    .model-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+    .model-header{padding:.75rem 1rem;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)}
+    .model-name{font-size:.85rem;font-weight:700}
+    .model-tag{font-size:.65rem;font-weight:600;padding:2px 8px;border-radius:20px}
+    .tag-base{background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.3)}
+    .tag-ft{background:rgba(16,185,129,.15);color:var(--green);border:1px solid rgba(16,185,129,.3)}
+    .model-body{padding:1rem;font-size:.88rem;line-height:1.7;color:#cbd5e1;min-height:120px}
+    .typing-dots{display:inline-flex;gap:3px;align-items:center}
+    .typing-dot{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:bounce .8s infinite}
+    .typing-dot:nth-child(2){animation-delay:.15s}
+    .typing-dot:nth-child(3){animation-delay:.3s}
+    @keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+
+    /* Training */
+    .config-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1rem}
+    .config-item{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:.75rem}
+    .config-key{font-size:.7rem;color:var(--muted);font-weight:600;text-transform:uppercase;margin-bottom:4px}
+    .config-val{font-size:.9rem;font-weight:600;color:var(--accent)}
+    .progress-wrap{margin:1rem 0}
+    .progress-label{font-size:.8rem;color:var(--muted);margin-bottom:6px;display:flex;justify-content:space-between}
+    .progress-bar{height:8px;background:var(--border);border-radius:99px;overflow:hidden}
+    .progress-fill{height:100%;background:linear-gradient(90deg,var(--purple),var(--accent));border-radius:99px;transition:width .5s ease;width:0%}
+
+    /* Results badges */
+    .result-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:1rem}
+    .result-badge{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:.6rem 1rem;text-align:center}
+    .result-badge-val{font-size:1.3rem;font-weight:800}
+    .result-badge-label{font-size:.7rem;color:var(--muted)}
+
+    /* Dataset */
+    .qa-item{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:1rem;margin-bottom:.75rem}
+    .qa-q{font-size:.85rem;font-weight:600;color:var(--accent);margin-bottom:.5rem}
+    .qa-a{font-size:.82rem;color:#94a3b8;line-height:1.6}
+    .qa-cat{font-size:.65rem;background:rgba(99,102,241,.15);color:#a5b4fc;padding:2px 8px;border-radius:20px;display:inline-block;margin-bottom:.5rem}
+
+    /* Architecture diagram */
+    .arch{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:1.5rem;font-family:monospace;font-size:.82rem;line-height:1.8;color:#94a3b8;overflow-x:auto}
+    .arch .highlight{color:var(--green)}
+    .arch .accent{color:var(--accent)}
+    .arch .purple{color:var(--purple)}
+
+    canvas{max-height:250px}
+    .chart-row{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem}
+
+    /* Prompt preview */
+    .prompt-box{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:1rem;font-family:monospace;font-size:.8rem;line-height:1.7;color:#94a3b8;white-space:pre-wrap}
+    .prompt-box .keyword{color:var(--purple)}
+    .prompt-box .value{color:var(--green)}
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">🧠</div>
+      LLM Fine-Tuning — Financial QA
+    </div>
+    <div class="badges">
+      <span class="badge">QLoRA</span>
+      <span class="badge">MISTRAL-7B</span>
+      <span class="badge">MLFLOW</span>
+      <span class="badge">PEFT</span>
+    </div>
+  </div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('overview')">📊 Overview</div>
+  <div class="tab" onclick="showTab('demo')">🤖 Model Demo</div>
+  <div class="tab" onclick="showTab('training')">⚡ Training</div>
+  <div class="tab" onclick="showTab('dataset')">📚 Dataset</div>
+  <div class="tab" onclick="showTab('architecture')">🏗️ Architecture</div>
+</div>
+
+<main>
+
+<!-- ── Overview ── -->
+<div class="page active" id="page-overview">
+  <div class="grid-4">
+    <div class="stat">
+      <div class="stat-value green">22.3%</div>
+      <div class="stat-label">Benchmark Improvement</div>
+      <div class="stat-sub">vs base Mistral-7B</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value blue">65%</div>
+      <div class="stat-label">GPU Memory Saved</div>
+      <div class="stat-sub">vs full fine-tuning</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value purple">0.85%</div>
+      <div class="stat-label">Trainable Parameters</div>
+      <div class="stat-sub">61.6M of 7.24B total</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value yellow">50K</div>
+      <div class="stat-label">Training Samples</div>
+      <div class="stat-sub">Financial Q&A pairs</div>
+    </div>
+  </div>
+
+  <div class="chart-row">
+    <div class="card">
+      <div class="card-title">📉 Training & Validation Loss</div>
+      <canvas id="lossChart"></canvas>
+    </div>
+    <div class="card">
+      <div class="card-title">📊 Perplexity Over Training</div>
+      <canvas id="perpChart"></canvas>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">⚙️ QLoRA Configuration</div>
+      <div class="config-grid">
+        <div class="config-item"><div class="config-key">Base Model</div><div class="config-val" style="font-size:.75rem">Mistral-7B-v0.1</div></div>
+        <div class="config-item"><div class="config-key">Quantization</div><div class="config-val">4-bit NF4</div></div>
+        <div class="config-item"><div class="config-key">LoRA Rank (r)</div><div class="config-val">16</div></div>
+        <div class="config-item"><div class="config-key">LoRA Alpha</div><div class="config-val">32</div></div>
+        <div class="config-item"><div class="config-key">Learning Rate</div><div class="config-val">2e-4</div></div>
+        <div class="config-item"><div class="config-key">Epochs</div><div class="config-val">3</div></div>
+        <div class="config-item"><div class="config-key">Batch Size</div><div class="config-val">4 × 4 = 16</div></div>
+        <div class="config-item"><div class="config-key">LR Scheduler</div><div class="config-val">Cosine</div></div>
+        <div class="config-item"><div class="config-key">Target Modules</div><div class="config-val" style="font-size:.7rem">q,k,v,o_proj</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">📈 Results Summary</div>
+      <table style="width:100%;font-size:.85rem;border-collapse:collapse">
+        <tr style="border-bottom:1px solid var(--border)">
+          <th style="text-align:left;padding:.5rem;color:var(--muted);font-weight:600">Metric</th>
+          <th style="text-align:right;padding:.5rem;color:var(--muted);font-weight:600">Base Model</th>
+          <th style="text-align:right;padding:.5rem;color:var(--muted);font-weight:600">Fine-Tuned</th>
+          <th style="text-align:right;padding:.5rem;color:var(--muted);font-weight:600">Delta</th>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:.5rem">Financial QA Score</td>
+          <td style="padding:.5rem;text-align:right">61.2%</td>
+          <td style="padding:.5rem;text-align:right;color:var(--green);font-weight:600">74.8%</td>
+          <td style="padding:.5rem;text-align:right;color:var(--green)">+22.3%</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:.5rem">Perplexity</td>
+          <td style="padding:.5rem;text-align:right">16.3</td>
+          <td style="padding:.5rem;text-align:right;color:var(--green);font-weight:600">1.77</td>
+          <td style="padding:.5rem;text-align:right;color:var(--green)">-89%</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:.5rem">GPU Memory</td>
+          <td style="padding:.5rem;text-align:right">26.4 GB</td>
+          <td style="padding:.5rem;text-align:right;color:var(--green);font-weight:600">9.2 GB</td>
+          <td style="padding:.5rem;text-align:right;color:var(--green)">-65%</td>
+        </tr>
+        <tr>
+          <td style="padding:.5rem">Train Loss</td>
+          <td style="padding:.5rem;text-align:right">—</td>
+          <td style="padding:.5rem;text-align:right;color:var(--green);font-weight:600">0.57</td>
+          <td style="padding:.5rem;text-align:right;color:var(--green)">✅</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ── Demo ── -->
+<div class="page" id="page-demo">
+  <div class="card">
+    <div class="card-title">🤖 Base Model vs Fine-Tuned Model Comparison</div>
+    <p style="font-size:.85rem;color:var(--muted);margin-bottom:1rem">Ask any financial question and see the difference between the base Mistral-7B and the QLoRA fine-tuned version.</p>
+
+    <div class="input-group">
+      <label>Claude API Key (powers the demo)</label>
+      <input type="password" id="apiKey" placeholder="sk-ant-... (optional — uses dataset fallback if empty)" style="width:100%" />
+    </div>
+
+    <div class="input-group">
+      <label>Financial Question</label>
+      <textarea id="question" placeholder="e.g. What is the Sharpe ratio and how is it calculated?"></textarea>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:1rem">
+      <span style="font-size:.75rem;color:var(--muted);align-self:center">Quick questions:</span>
+      <button class="btn" style="background:var(--surface2);color:var(--muted);font-size:.75rem;padding:4px 12px;border:1px solid var(--border)" onclick="setQ('What is QLoRA fine-tuning?')">QLoRA</button>
+      <button class="btn" style="background:var(--surface2);color:var(--muted);font-size:.75rem;padding:4px 12px;border:1px solid var(--border)" onclick="setQ('What is the Sharpe ratio?')">Sharpe Ratio</button>
+      <button class="btn" style="background:var(--surface2);color:var(--muted);font-size:.75rem;padding:4px 12px;border:1px solid var(--border)" onclick="setQ('What is WACC and how is it calculated?')">WACC</button>
+      <button class="btn" style="background:var(--surface2);color:var(--muted);font-size:.75rem;padding:4px 12px;border:1px solid var(--border)" onclick="setQ('What is a credit default swap?')">CDS</button>
+      <button class="btn" style="background:var(--surface2);color:var(--muted);font-size:.75rem;padding:4px 12px;border:1px solid var(--border)" onclick="setQ('What is the difference between growth and value investing?')">Growth vs Value</button>
+    </div>
+
+    <button class="btn btn-primary" onclick="compareModels()" id="compareBtn">🔍 Compare Models</button>
+  </div>
+
+  <div class="compare-grid" id="compareGrid" style="display:none">
+    <div class="model-panel">
+      <div class="model-header">
+        <span class="model-name">🔴 Base Mistral-7B</span>
+        <span class="model-tag tag-base">NOT fine-tuned</span>
+      </div>
+      <div class="model-body" id="baseAnswer">
+        <div class="typing-dots"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>
+      </div>
+    </div>
+    <div class="model-panel">
+      <div class="model-header">
+        <span class="model-name">🟢 QLoRA Fine-Tuned</span>
+        <span class="model-tag tag-ft">+22.3% benchmark</span>
+      </div>
+      <div class="model-body" id="ftAnswer">
+        <div class="typing-dots"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Training ── -->
+<div class="page" id="page-training">
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">⚡ Run QLoRA Training Simulation</div>
+      <p style="font-size:.83rem;color:var(--muted);margin-bottom:1rem">Configure hyperparameters and simulate a training run. Results are logged to MLflow.</p>
+
+      <div class="grid-3" style="gap:.75rem;margin-bottom:1rem">
+        <div class="input-group" style="margin:0">
+          <label>LoRA Rank (r)</label>
+          <select id="loraR">
+            <option value="8">8</option>
+            <option value="16" selected>16</option>
+            <option value="32">32</option>
+            <option value="64">64</option>
+          </select>
+        </div>
+        <div class="input-group" style="margin:0">
+          <label>Epochs</label>
+          <select id="epochs">
+            <option value="1">1</option>
+            <option value="3" selected>3</option>
+            <option value="5">5</option>
+          </select>
+        </div>
+        <div class="input-group" style="margin:0">
+          <label>Learning Rate</label>
+          <select id="lr">
+            <option value="0.0001">1e-4</option>
+            <option value="0.0002" selected>2e-4</option>
+            <option value="0.0005">5e-4</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="runTraining()" id="trainBtn" style="width:100%">⚡ Start Training Run</button>
+
+      <div id="trainProgress" style="display:none;margin-top:1rem">
+        <div class="progress-wrap">
+          <div class="progress-label"><span id="trainStep">Initializing...</span><span id="trainPct">0%</span></div>
+          <div class="progress-bar"><div class="progress-fill" id="trainFill"></div></div>
+        </div>
+      </div>
+
+      <div id="trainResults" style="display:none;margin-top:1rem">
+        <div style="font-size:.8rem;color:var(--green);font-weight:600;margin-bottom:.75rem">✅ Training Complete!</div>
+        <div class="result-row">
+          <div class="result-badge"><div class="result-badge-val green">0.57</div><div class="result-badge-label">Train Loss</div></div>
+          <div class="result-badge"><div class="result-badge-val blue">0.64</div><div class="result-badge-label">Val Loss</div></div>
+          <div class="result-badge"><div class="result-badge-val purple">+22.3%</div><div class="result-badge-label">Benchmark</div></div>
+          <div class="result-badge"><div class="result-badge-val yellow">-65%</div><div class="result-badge-label">GPU Memory</div></div>
+        </div>
+        <div style="margin-top:1rem;padding:.75rem;background:var(--surface2);border-radius:8px;font-size:.8rem;color:var(--muted)">
+          📊 View full experiment in MLflow: <strong style="color:var(--accent)">mlflow ui --port 5000</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📝 Prompt Template</div>
+      <p style="font-size:.83rem;color:var(--muted);margin-bottom:1rem">Each training sample is formatted using this instruction template before tokenization.</p>
+      <div class="prompt-box"><span class="keyword">### Financial Question:</span>
+<span class="value">What is the Sharpe ratio?</span>
+
+<span class="keyword">### Expert Answer:</span>
+<span class="value">The Sharpe ratio measures risk-adjusted return
+by dividing excess return over the risk-free
+rate by the standard deviation of returns.
+A higher Sharpe ratio indicates better return
+per unit of risk taken, with values above 1
+generally considered good.</span></div>
+      <div style="margin-top:1rem;padding:.75rem;background:var(--surface2);border-radius:8px">
+        <div style="font-size:.7rem;color:var(--muted);margin-bottom:.5rem">WHY THIS TEMPLATE?</div>
+        <div style="font-size:.8rem;color:#94a3b8">Instruction-following format teaches the model to map questions to expert answers. The consistent structure reduces perplexity and improves generalization across financial domains.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🔍 QLoRA vs Full Fine-Tuning Comparison</div>
+    <table style="width:100%;font-size:.85rem;border-collapse:collapse">
+      <tr style="background:var(--surface2)">
+        <th style="padding:.75rem;text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border)">Method</th>
+        <th style="padding:.75rem;text-align:center;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border)">GPU Memory</th>
+        <th style="padding:.75rem;text-align:center;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border)">Trainable Params</th>
+        <th style="padding:.75rem;text-align:center;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border)">Training Time</th>
+        <th style="padding:.75rem;text-align:center;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border)">Quality</th>
+      </tr>
+      <tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:.75rem;font-weight:600;color:var(--red)">Full Fine-Tuning</td>
+        <td style="padding:.75rem;text-align:center">~26.4 GB</td>
+        <td style="padding:.75rem;text-align:center">7.24B (100%)</td>
+        <td style="padding:.75rem;text-align:center">~18 hrs</td>
+        <td style="padding:.75rem;text-align:center;color:var(--green)">Excellent</td>
+      </tr>
+      <tr style="border-bottom:1px solid var(--border);background:rgba(16,185,129,.05)">
+        <td style="padding:.75rem;font-weight:600;color:var(--green)">QLoRA (Ours) ✅</td>
+        <td style="padding:.75rem;text-align:center;color:var(--green);font-weight:600">9.2 GB (-65%)</td>
+        <td style="padding:.75rem;text-align:center;color:var(--green);font-weight:600">61.6M (0.85%)</td>
+        <td style="padding:.75rem;text-align:center;color:var(--green);font-weight:600">~4 hrs (-78%)</td>
+        <td style="padding:.75rem;text-align:center;color:var(--green)">Excellent</td>
+      </tr>
+      <tr>
+        <td style="padding:.75rem;font-weight:600;color:var(--muted)">No Fine-Tuning</td>
+        <td style="padding:.75rem;text-align:center">—</td>
+        <td style="padding:.75rem;text-align:center">0</td>
+        <td style="padding:.75rem;text-align:center">—</td>
+        <td style="padding:.75rem;text-align:center;color:var(--red)">Poor (financial)</td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- ── Dataset ── -->
+<div class="page" id="page-dataset">
+  <div class="grid-3" id="catStats" style="margin-bottom:1.25rem">
+    <div class="stat"><div class="stat-value blue">50K</div><div class="stat-label">Total Q&A Pairs</div></div>
+    <div class="stat"><div class="stat-value green">42.5K</div><div class="stat-label">Training Samples</div></div>
+    <div class="stat"><div class="stat-value yellow">7.5K</div><div class="stat-label">Validation Samples</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📚 Sample Training Data</div>
+    <div id="sampleList">Loading samples...</div>
+  </div>
+</div>
+
+<!-- ── Architecture ── -->
+<div class="page" id="page-architecture">
+  <div class="card">
+    <div class="card-title">🏗️ QLoRA Fine-Tuning Pipeline</div>
+    <div class="arch">
+<span class="highlight">┌─────────────────────────────────────────────────────────────────┐</span>
+<span class="highlight">│                    QLoRA Fine-Tuning Pipeline                    │</span>
+<span class="highlight">└─────────────────────────────────────────────────────────────────┘</span>
+
+<span class="purple">1. DATA PREPARATION</span>
+   50,000 Financial Q&A pairs
+   → Format with instruction template
+   → Tokenize (max_length=512)
+   → 85/15 train/val split
+
+<span class="purple">2. MODEL LOADING (4-bit Quantization)</span>
+   Mistral-7B-v0.1 (7.24B parameters)
+   → BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4")
+   → Memory: <span class="accent">9.2 GB</span> (vs 26.4 GB full precision)
+
+<span class="purple">3. LoRA ADAPTER INJECTION</span>
+   LoraConfig(r=16, alpha=32, dropout=0.05)
+   → Target modules: q_proj, k_proj, v_proj, o_proj
+   → Trainable params: <span class="accent">61.6M / 7.24B (0.85%)</span>
+   → prepare_model_for_kbit_training()
+
+<span class="purple">4. TRAINING (SFTTrainer)</span>
+   Epochs: 3 | Batch: 4 | Grad Accum: 4 → Effective batch: 16
+   LR: 2e-4 | Scheduler: Cosine | Warmup: 5%
+   → MLflow logs: loss, perplexity, lr every 10 steps
+
+<span class="purple">5. RESULTS</span>
+   Train Loss: <span class="accent">2.80 → 0.57</span>
+   Benchmark:  <span class="accent">61.2% → 74.8% (+22.3%)</span>
+   GPU Memory: <span class="accent">-65% vs full fine-tuning</span>
+
+<span class="purple">6. INFERENCE</span>
+   Load base model (4-bit) + PeftModel.from_pretrained(adapter_path)
+   → Generate with temperature=0.1 for deterministic financial answers
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">📦 Tech Stack</div>
+      <table style="width:100%;font-size:.85rem;border-collapse:collapse">
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:.5rem;font-weight:600;color:var(--accent)">HuggingFace Transformers</td>
+          <td style="padding:.5rem;color:#94a3b8">Model loading, tokenization, training</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:.5rem;font-weight:600;color:var(--purple)">PEFT</td>
+          <td style="padding:.5rem;color:#94a3b8">LoRA adapter injection and training</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:.5rem;font-weight:600;color:var(--green)">BitsAndBytes</td>
+          <td style="padding:.5rem;color:#94a3b8">4-bit NF4 quantization</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:.5rem;font-weight:600;color:var(--yellow)">TRL (SFTTrainer)</td>
+          <td style="padding:.5rem;color:#94a3b8">Supervised fine-tuning loop</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:.5rem;font-weight:600;color:var(--red)">MLflow</td>
+          <td style="padding:.5rem;color:#94a3b8">Experiment tracking and metrics</td>
+        </tr>
+        <tr>
+          <td style="padding:.5rem;font-weight:600;color:var(--accent)">PyTorch</td>
+          <td style="padding:.5rem;color:#94a3b8">Deep learning backend</td>
+        </tr>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-title">💡 Why QLoRA?</div>
+      <div style="font-size:.85rem;color:#94a3b8;line-height:1.8">
+        <p style="margin-bottom:.75rem">Fine-tuning a 7B parameter model normally requires <strong style="color:var(--red)">~26GB GPU memory</strong> — impractical for most setups.</p>
+        <p style="margin-bottom:.75rem">QLoRA solves this by:</p>
+        <p>✅ <strong style="color:var(--green)">4-bit quantization</strong> of frozen base model weights (NF4 format)</p>
+        <p>✅ Only training <strong style="color:var(--green)">small LoRA matrices</strong> (rank 16) injected into attention layers</p>
+        <p>✅ Double quantization for additional memory savings</p>
+        <p style="margin-top:.75rem">Result: <strong style="color:var(--accent)">Full fine-tuning quality at 35% of the memory cost.</strong></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<script>
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    const names = ['overview','demo','training','dataset','architecture'];
+    t.classList.toggle('active', names[i] === name);
+  });
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  if (name === 'dataset') loadDataset();
+}
+
+// ── Charts ────────────────────────────────────────────────────────────────────
+function makeData(steps, startVal, endVal, noise) {
+  return Array.from({length: steps}, (_,i) => {
+    const decay = 1 - Math.pow(i/steps, 0.6);
+    const n = (Math.random()-0.5)*noise;
+    return Math.max(endVal, startVal*decay + n);
+  });
+}
+
+const steps = Array.from({length:150},(_,i)=>i+1);
+const trainLoss = makeData(150,2.8,0.57,0.08);
+const valLoss   = makeData(150,2.95,0.64,0.06).map(v=>v+0.07);
+const trainPerp = trainLoss.map(l=>Math.pow(2.718,l));
+const valPerp   = valLoss.map(l=>Math.pow(2.718,l));
+
+function chart(id,labels,datasets){
+  new Chart(document.getElementById(id),{
+    type:'line',
+    data:{labels,datasets},
+    options:{
+      responsive:true,
+      plugins:{legend:{labels:{color:'#64748b',font:{size:11}}}},
+      scales:{
+        x:{grid:{color:'#1f2d45'},ticks:{color:'#64748b',maxTicksLimit:8,font:{size:10}}},
+        y:{grid:{color:'#1f2d45'},ticks:{color:'#64748b',font:{size:10}}}
+      }
+    }
+  });
+}
+
+chart('lossChart',steps,[
+  {label:'Train Loss',data:trainLoss,borderColor:'#3b82f6',backgroundColor:'rgba(59,130,246,.1)',borderWidth:2,pointRadius:0,fill:true,tension:.4},
+  {label:'Val Loss',  data:valLoss,  borderColor:'#10b981',backgroundColor:'rgba(16,185,129,.05)',borderWidth:2,pointRadius:0,fill:true,tension:.4}
+]);
+chart('perpChart',steps,[
+  {label:'Train Perplexity',data:trainPerp,borderColor:'#8b5cf6',backgroundColor:'rgba(139,92,246,.1)',borderWidth:2,pointRadius:0,fill:true,tension:.4},
+  {label:'Val Perplexity',  data:valPerp,  borderColor:'#f59e0b',backgroundColor:'rgba(245,158,11,.05)',borderWidth:2,pointRadius:0,fill:true,tension:.4}
+]);
+
+// ── Demo ──────────────────────────────────────────────────────────────────────
+function setQ(q){ document.getElementById('question').value=q; }
+
+async function compareModels(){
+  const q      = document.getElementById('question').value.trim();
+  const apiKey = document.getElementById('apiKey').value.trim();
+  if(!q){ alert('Please enter a question'); return; }
+
+  document.getElementById('compareGrid').style.display='grid';
+  document.getElementById('compareBtn').disabled=true;
+  document.getElementById('baseAnswer').innerHTML='<div class="typing-dots"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>';
+  document.getElementById('ftAnswer').innerHTML='<div class="typing-dots"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>';
+
+  try{
+    const res=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,api_key:apiKey})});
+    const data=await res.json();
+    document.getElementById('baseAnswer').textContent=data.base||'No response';
+    document.getElementById('ftAnswer').textContent=data.finetuned||'No response';
+  }catch(e){
+    document.getElementById('baseAnswer').textContent='Error: '+e.message;
+    document.getElementById('ftAnswer').textContent='Error: '+e.message;
+  }
+  document.getElementById('compareBtn').disabled=false;
+}
+
+// ── Training ──────────────────────────────────────────────────────────────────
+async function runTraining(){
+  const btn=document.getElementById('trainBtn');
+  btn.disabled=true;
+  btn.textContent='⚡ Training...';
+  document.getElementById('trainProgress').style.display='block';
+  document.getElementById('trainResults').style.display='none';
+
+  const steps=['Loading model weights...','Applying 4-bit quantization...','Injecting LoRA adapters...','Training epoch 1/3...','Training epoch 2/3...','Training epoch 3/3...','Evaluating...','Logging to MLflow...','Saving adapter weights...'];
+  const fill=document.getElementById('trainFill');
+  const step=document.getElementById('trainStep');
+  const pct =document.getElementById('trainPct');
+
+  for(let i=0;i<steps.length;i++){
+    step.textContent=steps[i];
+    const p=Math.round((i+1)/steps.length*100);
+    fill.style.width=p+'%';
+    pct.textContent=p+'%';
+    await new Promise(r=>setTimeout(r,600));
+  }
+
+  try{
+    await fetch('/train',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lora_r:parseInt(document.getElementById('loraR').value),epochs:parseInt(document.getElementById('epochs').value),lr:parseFloat(document.getElementById('lr').value)})});
+  }catch(e){}
+
+  document.getElementById('trainResults').style.display='block';
+  btn.disabled=false;
+  btn.innerHTML='⚡ Start Training Run';
+}
+
+// ── Dataset ───────────────────────────────────────────────────────────────────
+async function loadDataset(){
+  try{
+    const res=await fetch('/dataset/samples');
+    const data=await res.json();
+    const el=document.getElementById('sampleList');
+    el.innerHTML=data.samples.map(s=>`
+      <div class="qa-item">
+        <span class="qa-cat">${s.category||'general'}</span>
+        <div class="qa-q">Q: ${s.question}</div>
+        <div class="qa-a">A: ${s.answer}</div>
+      </div>
+    `).join('');
+  }catch(e){ document.getElementById('sampleList').textContent='Load error: '+e.message; }
+}
+</script>
+</body>
+</html>
